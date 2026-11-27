@@ -28,7 +28,7 @@ The purpose is to extend and help with the functionality of some CLIs I use, for
 - `src/main.rs`: binary entrypoint
 - `src/lib.rs`: library root exposing `run()`
 - `src/cli/`: clap command adapters for each top-level CLI area
-- `src/aws`, `src/azure`, `src/git`, `src/herdr`, `src/kitty`, `src/project`, `src/sandbox`, `src/ssh`: domain logic and integrations; keep non-trivial behavior here rather than in the command modules
+- `src/aws`, `src/azure`, `src/git`, `src/herdr`, `src/kitty`, `src/sandbox`, `src/ssh`: domain logic and integrations; keep non-trivial behavior here rather than in the command modules
 - `src/agent`: git and project worktree workflows that combine git, project init and Herdr; shared by the CLI and the TUI
   - `src/agent/vm.rs`: sandbox projects (one agent-sandbox VM per project mounting its worktrees, + herdr machine): create, add, remove, start, stop, restart, sync, done, update, list
   - `src/agent/review.rs`: review snapshots and their lazygit review checkouts

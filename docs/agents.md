@@ -1,102 +1,4 @@
-# Git worktrees and sandboxed agents
-
-## Git worktrees
-
-`git worktree` manages the ordinary git worktrees of a repository, with project
-init, Herdr and optionally an agent. Running the command without a subcommand
-prints help. Sandbox projects have worktrees of their own, made with
-`agent project add` (see [Sandbox projects](#sandbox-projects)); `git worktree`
-leaves those, and the review checkouts of sandbox projects, alone.
-
-New worktrees live in one place, grouped by repository:
-
-```text
-~/.worktrees/<repo>/<name>
-```
-
-`<repo>` is the name of the main checkout, so the commands work the same from the
-repository and from any of its worktrees. Set `CLI_TOOLBOX_GIT_WORKTREES_DIR` to
-use another directory. Worktrees made elsewhere, for example with plain
-`git worktree add`, are listed and removed too.
-
-### `git worktree create NAME`
-
-Create a worktree on the branch `NAME`, set it up, then print the worktree path.
-
-```sh
-cd "$(cli-toolbox git worktree create feature/login)"
-```
-
-In `/path/to/cli-toolbox`, this creates `~/.worktrees/cli-toolbox/feature-login`
-on the branch `feature/login`. The folder is the name with `/` replaced by `-`, and
-any other character outside letters, digits, `.`, `_` and `-` too. An existing
-local branch is checked out; otherwise the branch is created from the current
-commit. The command refuses when the folder already exists.
-
-The new worktree is then made ready to work in:
-
-1. **Init.** If the project's justfile has a `worktree-init` recipe, it runs in the
-   new worktree. `CLI_TOOLBOX_WORKTREE_SOURCE` holds the checkout the worktree was
-   created from, so the recipe can copy untracked files such as `.env`:
-
-   ```just
-   worktree-init:
-       cp "$CLI_TOOLBOX_WORKTREE_SOURCE/.env" .env
-       npm ci
-   ```
-
-   Without the recipe, the package manager whose lockfile is in the project root
-   installs dependencies: `pnpm install --frozen-lockfile`, `yarn install`,
-   `bun install`, `npm ci`, or `npm install` for a bare `package.json`.
-2. **Herdr.** If `herdr` is installed, the worktree opens as a focused Herdr
-   workspace (`herdr worktree open`), grouped with the source repository's workspace.
-
-Progress goes to stderr; only the path goes to stdout. Skip the steps with
-`--no-init` or `--no-herdr`. If a step fails, the worktree is kept, the path is still
-printed, and the command exits with an error.
-
-To put an agent to work right away, pass `--agent KIND` and, if you like, its first
-prompt with `--prompt TEXT`. The agent then starts in the new Herdr workspace and gets
-the prompt:
-
-```sh
-cli-toolbox git worktree create fix-login --agent codex --prompt "Fix the flaky login test"
-cli-toolbox git worktree create docs --agent claude --prompt - < task.md
-```
-
-`KIND` is any kind `herdr agent start` supports, such as `claude`, `codex` or `pi`.
-If you pass `--prompt` without `--agent`, `CLI_TOOLBOX_AGENT` runs it. `--prompt -`
-reads the prompt from stdin. Short one-line prompts go to Claude Code and Codex as
-their initial prompt argument, so they still run after a startup question such as
-folder trust. Other prompts are sent with `herdr agent prompt` once the agent is ready.
-
-### `git worktree list`
-
-List the git worktrees of the current repository, without the main checkout.
-
-```sh
-cli-toolbox git worktree list
-```
-
-### `git worktree remove`
-
-Remove a worktree and its branch. Pass the worktree's folder, branch or path to
-remove one of several, omit it when only one exists, or use `--all` to remove every
-git worktree of the repository. `--keep-branch` keeps the branch. The repository's
-folder under `~/.worktrees` is removed once it is empty.
-
-If a Herdr workspace has the worktree open, it is closed once the removal succeeds.
-Git refuses to remove a worktree with uncommitted changes, and the workspace then
-stays open. Use `--no-herdr` to leave Herdr alone.
-
-```sh
-cli-toolbox git worktree remove
-cli-toolbox git worktree remove feature/login --keep-branch
-cli-toolbox git worktree remove --all
-```
-
-`agent worktree` and the hidden `git agent-worktree` alias are gone: use
-`git worktree` for these, and `agent project add` for an agent in a sandbox.
+# Sandboxed agents
 
 ## Sandbox projects
 
@@ -398,10 +300,9 @@ next to the new ones. Prune keeps that list short.
 ### Agents per worktree
 
 Each worktree can run its own agent. `agent project add` takes `--agent KIND`
-and `--prompt TEXT` for the new worktree, just like
-[`git worktree create`](#git-worktree-create-name). The agent must be one the
-project's flake enables (`ai.<kind>.enable = true`, such as `claude` and
-`codex`). The worktree is not mounted until the VM starts or restarts, so
+and `--prompt TEXT` for the new worktree. The agent must be one the project's
+flake enables (`ai.<kind>.enable = true`, such as `claude` and `codex`). The
+worktree is not mounted until the VM starts or restarts, so
 cli-toolbox saves the choice in the project's
 `agents.json`, next to the flake and out of the agents' reach. When the VM next opens
 the worktree in herdr, it starts that agent and sends the prompt:

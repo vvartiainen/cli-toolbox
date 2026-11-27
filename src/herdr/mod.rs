@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use serde::Deserialize;
 
 use crate::{Error, exec};
@@ -7,44 +5,6 @@ use crate::{Error, exec};
 /// Whether the `herdr` CLI is installed. Herdr steps are skipped otherwise.
 pub(crate) fn available() -> bool {
     exec::look_path("herdr").is_some()
-}
-
-/// Open an existing git worktree of `repo` as a Herdr workspace and focus it.
-pub(crate) fn open_worktree(repo: &Path, path: &Path, label: &str) -> Result<(), Error> {
-    exec::combined_output(
-        "herdr",
-        &[
-            "worktree",
-            "open",
-            "--cwd",
-            utf8(repo)?,
-            "--path",
-            utf8(path)?,
-            "--label",
-            label,
-            "--focus",
-        ],
-        None,
-    )
-    .map(drop)
-}
-
-/// The Herdr workspace that has the worktree at `path` open, if any.
-pub(crate) fn worktree_workspace(repo: &Path, path: &Path) -> Result<Option<String>, Error> {
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    exec::run_captured(
-        "herdr",
-        &["worktree", "list", "--cwd", utf8(repo)?],
-        None,
-        &mut stdout,
-        &mut stderr,
-    )?;
-    workspace_for(&String::from_utf8_lossy(&stdout), path)
-}
-
-pub(crate) fn close_workspace(id: &str) -> Result<(), Error> {
-    exec::combined_output("herdr", &["workspace", "close", id], None).map(drop)
 }
 
 /// A new workspace and the pane an agent can start in.
@@ -81,13 +41,6 @@ pub(crate) fn open_machine_workspace(
         workspace_id: created.workspace.workspace_id,
         pane_id: created.root_pane.pane_id,
     })
-}
-
-/// The first pane of the local workspace `id`: the root pane of a workspace
-/// that was just opened.
-pub(crate) fn first_pane(id: &str) -> Result<String, Error> {
-    let json = exec::combined_output("herdr", &["pane", "list", "--workspace", id], None)?;
-    first_pane_in(&json)?.ok_or_else(|| Error::msg(format!("workspace {id} has no pane")))
 }
 
 /// Start the agent `kind`, named `name`, in `pane` on `machine` (or the
@@ -282,87 +235,9 @@ fn workspace_created(json: &str) -> Result<Created, Error> {
         .map_err(|err| Error::msg(format!("parse herdr workspace create: {err}\n{json}")))
 }
 
-#[derive(Deserialize)]
-struct PaneListResponse {
-    result: PaneList,
-}
-
-#[derive(Deserialize)]
-struct PaneList {
-    panes: Vec<CreatedPane>,
-}
-
-fn first_pane_in(json: &str) -> Result<Option<String>, Error> {
-    serde_json::from_str::<PaneListResponse>(json)
-        .map(|response| {
-            response
-                .result
-                .panes
-                .into_iter()
-                .next()
-                .map(|pane| pane.pane_id)
-        })
-        .map_err(|err| Error::msg(format!("parse herdr pane list: {err}")))
-}
-
-#[derive(Deserialize)]
-struct ListResponse {
-    result: ListResult,
-}
-
-#[derive(Deserialize)]
-struct ListResult {
-    worktrees: Vec<ListedWorktree>,
-}
-
-#[derive(Deserialize)]
-struct ListedWorktree {
-    path: std::path::PathBuf,
-    #[serde(default)]
-    open_workspace_id: Option<String>,
-}
-
-fn workspace_for(json: &str, path: &Path) -> Result<Option<String>, Error> {
-    let response: ListResponse = serde_json::from_str(json)
-        .map_err(|err| Error::msg(format!("parse herdr worktree list: {err}")))?;
-    let wanted = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    Ok(response
-        .result
-        .worktrees
-        .into_iter()
-        .find(|worktree| {
-            worktree.path == path
-                || worktree
-                    .path
-                    .canonicalize()
-                    .is_ok_and(|listed| listed == wanted)
-        })
-        .and_then(|worktree| worktree.open_workspace_id))
-}
-
-fn utf8(path: &Path) -> Result<&str, Error> {
-    path.to_str()
-        .ok_or_else(|| Error::msg(format!("herdr needs a UTF-8 path: {}", path.display())))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const LIST: &str = r#"{"id":"cli:worktree:list","result":{"source":{"repo_root":"/repo"},"type":"worktree_list","worktrees":[
-        {"branch":"main","path":"/repo","open_workspace_id":"wJ"},
-        {"branch":"repo-agent-wt","path":"/repo-agent-wt","open_workspace_id":"wK"},
-        {"branch":"repo-agent-wt-2","path":"/repo-agent-wt-2","open_workspace_id":null},
-        {"branch":"repo-agent-wt-3","path":"/repo-agent-wt-3"}
-    ]}}"#;
-
-    #[test]
-    fn finds_the_open_workspace_of_a_worktree() {
-        assert_eq!(
-            workspace_for(LIST, Path::new("/repo-agent-wt")).unwrap(),
-            Some("wK".into())
-        );
-    }
 
     #[test]
     fn reads_the_created_workspace_and_root_pane() {
@@ -373,16 +248,6 @@ mod tests {
         let created = workspace_created(json).unwrap();
         assert_eq!(created.workspace.workspace_id, "w2");
         assert_eq!(created.root_pane.pane_id, "w2:p1");
-    }
-
-    #[test]
-    fn reads_the_first_pane_of_a_workspace() {
-        let json = r#"{"id":"cli:pane:list","result":{"panes":[
-            {"agent":null,"cwd":"/wt","focused":true,"pane_id":"w3:p1","tab_id":"w3:t1","workspace_id":"w3"}
-        ],"type":"pane_list"}}"#;
-        assert_eq!(first_pane_in(json).unwrap(), Some("w3:p1".into()));
-        let empty = r#"{"result":{"panes":[],"type":"pane_list"}}"#;
-        assert_eq!(first_pane_in(empty).unwrap(), None);
     }
 
     #[test]
@@ -550,13 +415,5 @@ mod tests {
         assert_eq!(saved_machine(json, "agent-other").unwrap(), None);
         assert_eq!(saved_machine("[]", "agent-demo").unwrap(), None);
         assert!(saved_machine("not json", "agent-demo").is_err());
-    }
-
-    #[test]
-    fn closed_or_unknown_worktrees_have_no_workspace() {
-        for path in ["/repo-agent-wt-2", "/repo-agent-wt-3", "/elsewhere"] {
-            assert_eq!(workspace_for(LIST, Path::new(path)).unwrap(), None);
-        }
-        assert!(workspace_for("not json", Path::new("/repo")).is_err());
     }
 }

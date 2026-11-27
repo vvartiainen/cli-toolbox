@@ -13,9 +13,6 @@ const AGENT_WORKTREE_SUFFIX: &str = "-agent-wt";
 /// Overrides the directory that holds sandbox project worktrees.
 pub const WORKTREES_DIR_ENV: &str = "CLI_TOOLBOX_WORKTREES_DIR";
 
-/// Overrides the directory that holds normal git worktrees.
-pub const GIT_WORKTREES_DIR_ENV: &str = "CLI_TOOLBOX_GIT_WORKTREES_DIR";
-
 /// A linked worktree of a repository. `name` is its folder, `branch` the
 /// branch checked out in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,17 +51,6 @@ pub fn worktrees_root() -> Result<PathBuf, Error> {
         std::env::var_os(WORKTREES_DIR_ENV),
         dirs::home_dir(),
         Path::new(".agent-sandbox/worktrees"),
-    )
-}
-
-/// The directory that holds normal git worktrees, grouped by repository:
-/// `$CLI_TOOLBOX_GIT_WORKTREES_DIR`, or `~/.worktrees`.
-pub fn git_worktrees_root() -> Result<PathBuf, Error> {
-    resolve_root(
-        GIT_WORKTREES_DIR_ENV,
-        std::env::var_os(GIT_WORKTREES_DIR_ENV),
-        dirs::home_dir(),
-        Path::new(".worktrees"),
     )
 }
 
@@ -167,25 +153,6 @@ pub fn project_worktrees(cwd: &Path, root: &Path) -> Result<Vec<Worktree>, Error
                 .parent()
                 .is_some_and(|parent| parent == group || resolved(parent) == resolved_group)
         })
-        .map(Worktree::from)
-        .collect();
-    worktrees.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(worktrees)
-}
-
-/// The normal git worktrees of the repository at `cwd`: every linked
-/// worktree outside `excluded`, such as the sandbox project worktrees and
-/// review checkouts, sorted by name. The main checkout is not one.
-pub fn git_worktrees(cwd: &Path, excluded: &[PathBuf]) -> Result<Vec<Worktree>, Error> {
-    require_git()?;
-    let excluded: Vec<PathBuf> = excluded
-        .iter()
-        .flat_map(|root| [root.clone(), resolved(root)])
-        .collect();
-    let mut worktrees: Vec<Worktree> = list_git_worktrees(cwd)?
-        .into_iter()
-        .skip(1)
-        .filter(|worktree| !excluded.iter().any(|root| worktree.path.starts_with(root)))
         .map(Worktree::from)
         .collect();
     worktrees.sort_by(|a, b| a.name.cmp(&b.name));
@@ -615,7 +582,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn project_and_git_worktrees_are_told_apart_by_location() {
+    fn project_worktrees_are_selected_by_location() {
         if skip_without_git() {
             return;
         }
@@ -650,15 +617,6 @@ pub(crate) mod tests {
         // The same from inside a worktree.
         let inside = projects.join("demo/custom-name");
         assert_eq!(project_worktrees(&inside, &projects).unwrap().len(), 2);
-        assert_eq!(
-            names(git_worktrees(&repo, &[sandbox.clone(), projects.clone()]).unwrap()),
-            ["feature-x"]
-        );
-        assert_eq!(
-            git_worktrees(&repo, &[sandbox]).unwrap().len(),
-            3,
-            "only excluded roots are left out"
-        );
         assert!(
             project_worktrees(&repo, &normal.join("elsewhere"))
                 .unwrap()
@@ -729,8 +687,12 @@ pub(crate) mod tests {
                 sibling.to_str().unwrap(),
             ],
         );
-        let listed = git_worktrees(&repo, &[]).unwrap();
-        remove_worktree(&repo, &listed[0], RemoveOptions::default(), &mut io::sink()).unwrap();
+        let worktree = Worktree {
+            name: "sibling".into(),
+            path: sibling,
+            branch: "sibling".into(),
+        };
+        remove_worktree(&repo, &worktree, RemoveOptions::default(), &mut io::sink()).unwrap();
         assert!(siblings.exists());
     }
 

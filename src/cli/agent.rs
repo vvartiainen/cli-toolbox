@@ -262,7 +262,7 @@ enum VmCommands {
 }
 
 #[derive(Debug, Args)]
-pub(super) struct LaunchArgs {
+struct LaunchArgs {
     /// Agent kind to start in the new worktree's herdr workspace, e.g. claude or codex.
     #[arg(long, value_name = "KIND")]
     agent: Option<String>,
@@ -562,7 +562,7 @@ fn resolve(root: &Path, name: Option<String>) -> Result<Project, Error> {
 
 impl LaunchArgs {
     /// The agent to start in the new worktree, if any.
-    pub(super) fn resolve(self) -> Result<Option<Launch>, Error> {
+    fn resolve(self) -> Result<Option<Launch>, Error> {
         launch(
             self.agent,
             self.prompt,
@@ -627,7 +627,7 @@ fn finish(steps: &[agent::Step], stderr: &mut dyn Write) -> Result<(), Error> {
     }
 }
 
-pub(super) fn working_dir() -> Result<PathBuf, Error> {
+fn working_dir() -> Result<PathBuf, Error> {
     std::env::current_dir().map_err(|err| Error::msg(format!("resolve working directory: {err}")))
 }
 

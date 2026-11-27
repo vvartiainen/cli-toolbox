@@ -2,7 +2,6 @@ mod agent;
 mod aws;
 mod azure;
 mod complete;
-mod git;
 mod kitty;
 mod ssh;
 mod tui;
@@ -15,7 +14,6 @@ use self::agent::AgentCmd;
 use self::aws::AwsCmd;
 use self::azure::AzureCmd;
 use self::complete::CompletionCmd;
-use self::git::GitCmd;
 use self::kitty::KittyCmd;
 use self::ssh::SshCmd;
 use self::tui::TuiCmd;
@@ -44,8 +42,6 @@ enum Commands {
     Azure(AzureCmd),
     /// AI agent helpers.
     Agent(AgentCmd),
-    /// Git helpers.
-    Git(GitCmd),
     /// Kitty helpers.
     Kitty(KittyCmd),
     /// SSH helpers.
@@ -87,7 +83,6 @@ impl Commands {
             Self::Aws(cmd) => cmd.run(stdout, stderr),
             Self::Azure(cmd) => cmd.run(stdout, stderr),
             Self::Agent(cmd) => cmd.run(stdout, stderr),
-            Self::Git(cmd) => cmd.run(stdout, stderr),
             Self::Kitty(cmd) => cmd.run(stdout, stderr),
             Self::Ssh(cmd) => cmd.run(stdout, stderr),
             Self::Completion(cmd) => cmd.run(stdout, stderr),
@@ -138,15 +133,16 @@ mod tests {
     #[test]
     fn removed_commands_are_rejected_and_omitted_from_completion() {
         let completion = generate_to_string("bash").unwrap();
-        let command = "agents";
-        let (result, stdout, stderr) = run_args(&[command, "--help"]);
-        assert!(result.is_err());
-        assert!(stdout.is_empty(), "{stdout}");
-        assert!(stderr.contains("unrecognized subcommand"), "{stderr}");
-        assert!(
-            !completion.split_whitespace().any(|word| word == command),
-            "{command} appeared in completion"
-        );
+        for command in ["agents", "git"] {
+            let (result, stdout, stderr) = run_args(&[command, "--help"]);
+            assert!(result.is_err());
+            assert!(stdout.is_empty(), "{stdout}");
+            assert!(stderr.contains("unrecognized subcommand"), "{stderr}");
+            assert!(
+                !completion.split_whitespace().any(|word| word == command),
+                "{command} appeared in completion"
+            );
+        }
     }
 
     #[test]
@@ -312,42 +308,6 @@ mod tests {
     }
 
     #[test]
-    fn prints_git_worktree_help() {
-        let (result, stdout, stderr) = run_args(&["git", "worktree", "--help"]);
-        result.unwrap();
-        assert!(
-            stdout.contains("Usage: cli-toolbox git worktree"),
-            "{stdout}"
-        );
-        for text in ["create", "list", "remove", "~/.worktrees/<repo>/<name>"] {
-            assert!(stdout.contains(text), "missing {text}: {stdout}");
-        }
-        assert!(stderr.is_empty(), "{stderr}");
-
-        let (result, _, stderr) = run_args(&["git", "worktree"]);
-        assert!(result.unwrap_err().to_string().contains("subcommand"));
-        assert!(
-            stderr.contains("Usage: cli-toolbox git worktree <command>"),
-            "{stderr}"
-        );
-
-        let (_, stdout, _) = run_args(&["git", "worktree", "create", "--help"]);
-        for text in [
-            "<NAME>",
-            "feature-login",
-            r#"cd "$(cli-toolbox git worktree create feature/login)""#,
-        ] {
-            assert!(stdout.contains(text), "missing {text}: {stdout}");
-        }
-        let (_, stdout, _) = run_args(&["git", "worktree", "remove", "--help"]);
-        for text in ["--all", "--keep-branch", "--no-herdr"] {
-            assert!(stdout.contains(text), "missing {text}: {stdout}");
-        }
-        // A name is required.
-        assert!(run_args(&["git", "worktree", "create"]).0.is_err());
-    }
-
-    #[test]
     fn rejects_unknown_agent_subcommand() {
         let (result, stdout, stderr) = run_args(&["agent", "wat"]);
         let err = result.unwrap_err();
@@ -357,15 +317,6 @@ mod tests {
             "{stderr}"
         );
         assert!(stdout.is_empty(), "{stdout}");
-    }
-
-    #[test]
-    fn agent_worktree_and_its_git_alias_are_gone() {
-        assert!(run_args(&["agent", "worktree", "list"]).0.is_err());
-        assert!(run_args(&["git", "agent-worktree", "list"]).0.is_err());
-        let (result, root_help, _) = run_args(&["--help"]);
-        result.unwrap();
-        assert!(root_help.contains("Git helpers"), "{root_help}");
     }
 
     #[test]
@@ -470,11 +421,10 @@ mod tests {
     }
 
     #[test]
-    fn generated_completion_includes_worktree_subcommands() {
+    fn generated_completion_includes_sandbox_subcommands() {
         let stdout = generate_to_string("bash").unwrap();
         for command in [
-            "git", "worktree", "create", "list", "remove", "project", "start", "restart", "add",
-            "sync", "done",
+            "project", "create", "list", "start", "restart", "add", "sync", "done",
         ] {
             assert!(stdout.contains(command), "missing {command}: {stdout}");
         }
