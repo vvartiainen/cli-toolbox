@@ -170,7 +170,6 @@ cli-toolbox agent project review
 cli-toolbox agent project review --worktree cli-toolbox-agent-wt
 ```
 
-In the TUI, open the project, select the agent worktree, and press **v**.
 No Git commands or branch checkout are needed. Review:
 
 1. Fetches the agent's committed tip and publishes its normal host snapshot branch.
@@ -211,7 +210,7 @@ update or checkout the host counterpart of the agent branch: its Git index can
 remain stale even though workspace files are shared live.
 
 For snapshot-only publication and bidirectional history exchange, run this **on
-the host**, with the VM running (or press `m` `s` in the TUI):
+the host**, with the VM running:
 
 ```sh
 cli-toolbox agent project sync
@@ -307,8 +306,8 @@ back as snapshots instead. Otherwise it keeps the branch and says why, such as
 prunes that worktree's accepted snapshots.
 
 To drop a worktree without saving its work, for example an experiment, use
-`agent project remove` (`d` in the TUI). It works with the VM stopped, and its
-saved snapshots stay, so `v` still opens them.
+`agent project remove`. It works with the VM stopped, and its
+saved snapshots remain available through `agent project review`.
 
 #### Trying a new CLI build
 
@@ -358,7 +357,7 @@ Merging the snapshot branch works as well.
 
 ### Sending accepted work back
 
-After accepting, run `sync` (`m` `s` in the TUI). It sends your branches, `main`
+After accepting, run `sync`. It sends your branches, `main`
 included, to the agent as `host-review/<source>/main`. Ask the agent to rebase
 onto it, so the commits you already took drop out of its branch and its next
 snapshot holds only new work.
@@ -366,7 +365,7 @@ snapshot holds only new work.
 ### Cleanup
 
 Sync, review and `done` only ever add snapshot branches and review checkouts.
-`agent project prune` (`m` `p` in the TUI) cleans them up once their work is on the
+`agent project prune` cleans them up once their work is on the
 integration branch: `main` when it exists, else the main checkout's branch, or
 `--into BRANCH`.
 
@@ -385,18 +384,16 @@ cli-toolbox agent project prune --all --force # everything, also unaccepted work
 ```
 
 In a terminal, `prune` shows what it would delete and asks first; `--yes` skips
-the question, and without a terminal `--all` and `--force` need it. In the TUI,
-`m` `p` shows the dry run, then `p` deletes the accepted snapshots, `s` also the
-superseded ones, and `F` force-deletes everything listed. `done` runs `prune` for
-its worktree with the safe defaults and prints what it kept.
+the question, and without a terminal `--all` and `--force` need it. `done` runs
+`prune` for its worktree with the safe defaults and prints what it kept.
 
 A snapshot whose changes reached `main` in a different form, for example
 rebased onto other changes, is not accepted by `git cherry`. Check it with
-`git range-diff` or the review, then delete it with `--all` (`F`).
+`git range-diff` or the review, then delete it with `--all`.
 
 A later worktree with the same name in the same project shares the snapshot
-namespace, so `v` lists the old worktree's saved snapshots next to the new ones.
-Prune keeps that list short.
+namespace, so `agent project review` lists the old worktree's saved snapshots
+next to the new ones. Prune keeps that list short.
 
 ### Agents per worktree
 
@@ -404,8 +401,8 @@ Each worktree can run its own agent. `agent project add` takes `--agent KIND`
 and `--prompt TEXT` for the new worktree, just like
 [`git worktree create`](#git-worktree-create-name). The agent must be one the
 project's flake enables (`ai.<kind>.enable = true`, such as `claude` and
-`codex`); the TUI only offers those. The worktree is not mounted until
-the VM starts or restarts, so cli-toolbox saves the choice in the project's
+`codex`). The worktree is not mounted until the VM starts or restarts, so
+cli-toolbox saves the choice in the project's
 `agents.json`, next to the flake and out of the agents' reach. When the VM next opens
 the worktree in herdr, it starts that agent and sends the prompt:
 
@@ -498,7 +495,7 @@ whose project or flake directory was removed while it ran, where
 | --- | --- |
 | agent-sandbox (Nix) | VM lifecycle for the directory it is started in: ports, state, home image, git bridging, herdr in the guest. Exposes the flake apps `start`, `stop`, `status`, `ssh`, `git-pull` and `herdr-add`, and `runner.json`. |
 | herdr | Agent sessions in the guest, and the host sidebar of machines. |
-| cli-toolbox | Projects, worktrees and the `worktrees.nix` that ties them together; orchestration of VM, herdr, host review snapshot branches and bidirectional Git history exchange over the runner's SSH connection, and cleanup, from the CLI and the TUI. |
+| cli-toolbox | Projects, worktrees and the `worktrees.nix` that ties them together; orchestration of VM, herdr, host review snapshot branches and bidirectional Git history exchange over the runner's SSH connection, and cleanup, from the CLI. |
 
 - cli-toolbox never reads Nix internals. VM setup runs `nix run .#<app>` in the
   project directory and reads `runner.json`; history exchange runs ordinary Git

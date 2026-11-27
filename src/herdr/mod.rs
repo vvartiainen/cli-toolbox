@@ -147,24 +147,6 @@ pub(crate) fn agent_name(label: &str) -> String {
     name
 }
 
-/// The agent kinds `herdr agent start` supports, from its help.
-pub(crate) fn agent_kinds() -> Vec<String> {
-    exec::combined_output("herdr", &["agent", "start", "--help"], None)
-        .map(|help| kinds_in(&help))
-        .unwrap_or_default()
-}
-
-fn kinds_in(help: &str) -> Vec<String> {
-    help.lines()
-        .find_map(|line| {
-            line.trim()
-                .strip_prefix("[possible values: ")?
-                .strip_suffix(']')
-        })
-        .map(|values| values.split(", ").map(String::from).collect())
-        .unwrap_or_default()
-}
-
 /// Reset the saved machine's remote session, then remove its profile. Call
 /// before shutting down the VM: removing a profile alone leaves the guest's
 /// persistent session available for restoration. Returns whether one was saved.
@@ -414,13 +396,6 @@ mod tests {
         let long = agent_name("a-very-long-repository-name-agent-wt-12");
         assert_eq!(long, "a-ng-repository-name-agent-wt-12");
         assert_eq!(long.len(), 32);
-    }
-
-    #[test]
-    fn reads_the_supported_agent_kinds_from_the_help() {
-        let help = "      --kind <KIND>\n          Supported agent kind\n\n          [possible values: pi, claude, codex]\n\n      --pane <ID>\n";
-        assert_eq!(kinds_in(help), ["pi", "claude", "codex"]);
-        assert!(kinds_in("no kinds").is_empty());
     }
 
     const GUEST_SESSIONS: &str = r#"{"sessions":[

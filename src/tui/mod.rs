@@ -8,11 +8,11 @@ use std::time::Duration;
 use crossterm::event::{self, Event};
 
 use crate::{Error, terminal::TerminalSession};
-use actions::{Context, Outcome};
-use app::{App, Effect, Prepare, ToolId};
+use actions::Outcome;
+use app::{App, Effect};
 
-/// Run the launcher. With `print_shell`, a successful shell action (an AWS
-/// export or a `cd`) exits the launcher and is printed to `stdout` for `eval`.
+/// Run the launcher. In print mode, shell commands from successful actions
+/// are printed to stdout for eval when the launcher exits.
 pub(crate) fn run(
     print_shell: bool,
     stdout: &mut dyn Write,
@@ -24,18 +24,10 @@ pub(crate) fn run(
         io::stderr().is_terminal(),
         print_shell,
     )?;
-    let context = Context::new();
-    let mut app = App::new(context.cwd_display());
+    let mut app = App::new(actions::cwd_display());
     app.print_shell = print_shell;
-    app.herdr = crate::herdr::available();
-    if app.herdr {
-        app.agent_kinds = crate::herdr::agent_kinds();
-    }
-    app.default_agent = actions::default_agent();
-    app.setup_agent = actions::setup_agent();
-    app.editor = crate::sandbox::project::editor().join(" ");
     let mut session = Some(TerminalSession::inline(ui::HEIGHT)?);
-    let result = event_loop(&context, &mut app, &mut session, stderr);
+    let result = event_loop(&mut app, &mut session, stderr);
     let restoration = session.as_mut().map(Session::restore).transpose();
     match (result, restoration) {
         (Ok(shell), Ok(_)) => {
@@ -52,7 +44,6 @@ pub(crate) fn run(
 }
 
 fn event_loop(
-    context: &Context,
     app: &mut App,
     session: &mut Option<TerminalSession>,
     stderr: &mut dyn Write,
@@ -82,29 +73,12 @@ fn event_loop(
                     .expect("active terminal")
                     .terminal_mut()
                     .draw(|frame| ui::draw(frame, app))?;
-                app.loaded(tool, context.load(tool).map_err(|err| err.to_string()));
-            }
-            Effect::Prepare(Prepare::ProjectWorktree(project)) => {
-                let defaults = actions::project_worktree_defaults(&project);
-                app.project_worktree_form(project, defaults.name, defaults.agents, defaults.note);
-            }
-            Effect::Prepare(Prepare::Project) => {
-                app.project_form(context.project_defaults().map_err(|err| err.to_string()));
-            }
-            Effect::Prepare(Prepare::Prune(project)) => {
-                let plan = actions::prune_plan(&project).map_err(|err| err.to_string());
-                app.confirm_prune(project, plan);
-            }
-            Effect::Prepare(Prepare::StopVm(runtime_dir)) => {
-                match actions::vm_stop_line(&runtime_dir) {
-                    Ok(line) => app.confirm_vm_stop(runtime_dir, line),
-                    Err(err) => app.loaded(ToolId::SandboxVms, Err(err.to_string())),
-                }
+                app.loaded(tool, actions::load(tool).map_err(|err| err.to_string()));
             }
             Effect::Execute(action) => {
                 let outcome = handoff(
                     session,
-                    || context.execute(&action),
+                    || actions::execute(&action),
                     |outcome| {
                         // Exiting with a shell command needs no launcher to return to.
                         if shell_exit(print_shell, outcome).is_some() {
@@ -119,13 +93,7 @@ fn event_loop(
                 if let Some(command) = shell_exit(print_shell, &outcome) {
                     return Ok(Some(command));
                 }
-                match outcome.project {
-                    Some(project) if !outcome.failed => {
-                        let (agent, editor) = (app.setup_agent.clone(), app.editor.clone());
-                        app.tailor_prompt(project, agent, editor)
-                    }
-                    _ => app.finished(&action, outcome.title, outcome.body, outcome.failed),
-                }
+                app.finished(outcome.title, outcome.body, outcome.failed);
             }
         }
     }
@@ -232,7 +200,6 @@ mod tests {
                         body: "details".into(),
                         failed,
                         shell: None,
-                        project: None,
                     }
                 },
                 |_| {
@@ -284,10 +251,9 @@ mod tests {
                 events.borrow_mut().push("execute");
                 Outcome {
                     title: "Created".into(),
-                    body: "/tmp/created-worktree".into(),
+                    body: "Profile ready: dev".into(),
                     failed: false,
                     shell: None,
-                    project: None,
                 }
             },
             |_| Err(Error::msg("resume failed")),
@@ -298,7 +264,7 @@ mod tests {
         assert!(
             String::from_utf8(stderr)
                 .unwrap()
-                .contains("/tmp/created-worktree")
+                .contains("Profile ready: dev")
         );
     }
 
@@ -328,17 +294,19 @@ mod tests {
             body: String::new(),
             failed,
             shell: shell.map(String::from),
-            project: None,
         };
         assert_eq!(
-            shell_exit(true, &outcome(false, Some("cd '/tmp/x'"))).as_deref(),
-            Some("cd '/tmp/x'")
+            shell_exit(true, &outcome(false, Some("export AWS_PROFILE='dev'"))).as_deref(),
+            Some("export AWS_PROFILE='dev'")
         );
         assert_eq!(
-            shell_exit(false, &outcome(false, Some("cd '/tmp/x'"))),
+            shell_exit(false, &outcome(false, Some("export AWS_PROFILE='dev'"))),
             None
         );
-        assert_eq!(shell_exit(true, &outcome(true, Some("cd '/tmp/x'"))), None);
+        assert_eq!(
+            shell_exit(true, &outcome(true, Some("export AWS_PROFILE='dev'"))),
+            None
+        );
         assert_eq!(shell_exit(true, &outcome(false, None)), None);
     }
 
@@ -355,8 +323,7 @@ mod tests {
                 title: String::new(),
                 body: String::new(),
                 failed: false,
-                shell: Some("cd /tmp".into()),
-                project: None,
+                shell: Some("export AWS_PROFILE=dev".into()),
             },
             |_| Ok(None),
             &mut Vec::new(),

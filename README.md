@@ -13,7 +13,7 @@ Command parsing and help output are handled with [clap](https://github.com/clap-
 - `az` (Azure CLI) for Azure helpers
 - `git` for git helpers
 - `herdr` (optional) to open worktrees as Herdr workspaces and start agents in them
-- `lazygit` on the host for `agent project review` (also `v` in the TUI)
+- `lazygit` on the host for `agent project review`
 - `nix` and [agent-sandbox](https://github.com/vvartiainen/agent-sandbox-setup) for sandbox projects (`agent project`)
 - `just` for development, and optionally to run a project's `worktree-init` recipe
 
@@ -23,7 +23,7 @@ AWS profile, Azure subscription, Kitty session, and SSH host selection run an in
 
 | Command | What it does |
 | --- | --- |
-| `tui` | Interactive launcher for everything below. See [docs/tui.md](docs/tui.md). |
+| `tui` | Interactive launcher for AWS, Azure, Kitty, and SSH. See [docs/tui.md](docs/tui.md). |
 | `aws profile` | Pick an AWS profile, log in to AWS SSO if needed, and print the `AWS_PROFILE` export. |
 | `azure login\|logout\|subscription\|status` | Log in to the Azure CLI (`--force` after PIM activation), log out, pick a subscription (`az account set` plus `AZURE_SUBSCRIPTION_ID`/`ARM_*` exports), or show the current session. Alias `az`. |
 | `git worktree create\|list\|remove` | Named git worktrees in `~/.worktrees/<repo>/`, with project init and Herdr, optionally starting an agent with a first prompt. See [docs/agents.md](docs/agents.md#git-worktrees). |
