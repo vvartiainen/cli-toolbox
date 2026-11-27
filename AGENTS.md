@@ -52,5 +52,3 @@ Run freely:
 - `just fmt`
 - `just test`
 - `just build`
-
-Do not start or control VMs.
