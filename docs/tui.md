@@ -16,12 +16,12 @@ login temporarily take over the terminal; the launcher resumes when they finish.
 
 ## Keys
 
-Actions are grouped into tabs: **AWS** (`a`), **Azure** (`z`, subscriptions and account login/logout), **Git** (`g`, git worktrees), **Agents** (`n`, MCP servers and skills),
+Actions are grouped into tabs: **AWS** (`a`), **Azure** (`z`, subscriptions and account login/logout), **Git** (`g`, git worktrees),
 **Sandbox** (`s`, sandbox projects and running VMs) and **Terminal** (`t`, Kitty sessions and SSH).
 
 | Key | Action |
 | --- | --- |
-| `a` / `z` / `g` / `n` / `s` / `t` | Switch to a tab |
+| `a` / `z` / `g` / `s` / `t` | Switch to a tab |
 | `[` / `]`, Left/Right, Tab, `h`/`l` | Previous / next tab |
 | `1`–`9` | Run that action directly, e.g. `g` `1` |
 | Up/Down, `j`/`k`, Ctrl-P/Ctrl-N | Move |
@@ -47,34 +47,6 @@ review checkouts (see [agents.md](agents.md#git-worktrees)):
   it runs.
 - Ctrl-D removes the selected worktree and its branch, and closes its Herdr
   workspace, after a [confirmation](#confirmations).
-
-## Agents › Agent tools
-
-The launch directory repository's `ct agents` choices (see
-[agent-tools.md](agent-tools.md)): first whether its files are in sync, then
-each target, MCP server and skill. Enter toggles the highlighted entry right
-away; files change only when you sync.
-
-```text
-sync     pending changes · ^S to sync, ^D to preview
-targets  claude              [on]
-targets  codex               [off]
-mcp      nixos               [on]
-skills   review              [on]   mismatch · ^V details
-```
-
-| Key | Action |
-| --- | --- |
-| Enter | Toggle the entry; on the sync row, sync |
-| Ctrl-S | Sync from any row, including while filtering |
-| Ctrl-D | Preview the highlighted skill's re-sync; on other rows, preview all agent files |
-| Ctrl-V | Show the highlighted skill's changed, missing and extra files |
-| Ctrl-R | Re-sync only the highlighted skill from the installed catalog, after confirmation |
-
-Mismatches leave the list accessible. Re-sync overwrites differing skill copies
-and removes extra files in that skill's folders; current choices determine which
-copies are installed or removed. Other skills and MCP settings stay untouched.
-For newer remote revisions, run `ct agents library update` before re-syncing.
 
 ## Sandbox › Projects
 

@@ -1,8 +1,5 @@
 # Git worktrees and sandboxed agents
 
-For the `agents` command that manages project MCP servers and skills, see
-[Project MCP and skills](agent-tools.md).
-
 ## Git worktrees
 
 `git worktree` manages the ordinary git worktrees of a repository, with project

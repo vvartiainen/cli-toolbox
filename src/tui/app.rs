@@ -5,7 +5,6 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crate::agent::Launch;
 use crate::agent::prune::{PruneOptions, Report};
 use crate::agent::vm::ProjectStatus;
-use crate::agents::Entry;
 use crate::aws::Profile;
 use crate::azure::{AccountAction, Subscription};
 use crate::git::Worktree;
@@ -28,17 +27,15 @@ pub(crate) enum Category {
     Aws,
     Azure,
     Git,
-    Agents,
     Sandbox,
     Terminal,
 }
 
 impl Category {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Aws,
         Self::Azure,
         Self::Git,
-        Self::Agents,
         Self::Sandbox,
         Self::Terminal,
     ];
@@ -48,7 +45,6 @@ impl Category {
             Self::Aws => "AWS",
             Self::Azure => "Azure",
             Self::Git => "Git",
-            Self::Agents => "Agents",
             Self::Sandbox => "Sandbox",
             Self::Terminal => "Terminal",
         }
@@ -60,7 +56,6 @@ impl Category {
             Self::Aws => 'a',
             Self::Azure => 'z',
             Self::Git => 'g',
-            Self::Agents => 'n',
             Self::Sandbox => 's',
             Self::Terminal => 't',
         }
@@ -96,7 +91,6 @@ pub(crate) enum ToolId {
     AzureSubscription,
     AzureAccount,
     GitWorktrees,
-    AgentTools,
     SandboxProjects,
     SandboxVms,
     KittySession,
@@ -104,12 +98,11 @@ pub(crate) enum ToolId {
 }
 
 impl ToolId {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::AwsProfile,
         Self::AzureSubscription,
         Self::AzureAccount,
         Self::GitWorktrees,
-        Self::AgentTools,
         Self::SandboxProjects,
         Self::SandboxVms,
         Self::KittySession,
@@ -121,7 +114,6 @@ impl ToolId {
             Self::AwsProfile => Category::Aws,
             Self::AzureSubscription | Self::AzureAccount => Category::Azure,
             Self::GitWorktrees => Category::Git,
-            Self::AgentTools => Category::Agents,
             Self::SandboxProjects | Self::SandboxVms => Category::Sandbox,
             Self::KittySession | Self::SshConnect => Category::Terminal,
         }
@@ -135,7 +127,6 @@ impl ToolId {
             Self::KittySession => "Switch Kitty session",
             Self::SshConnect => "SSH connect",
             Self::GitWorktrees => "Worktrees",
-            Self::AgentTools => "Agent tools",
             Self::SandboxProjects => "Projects",
             Self::SandboxVms => "VMs",
         }
@@ -153,7 +144,6 @@ impl ToolId {
             Self::GitWorktrees => {
                 "Create, inspect, cd into or remove git worktrees in ~/.worktrees"
             }
-            Self::AgentTools => "MCP servers and skills of this repository's agents: choose, sync",
             Self::SandboxProjects => {
                 "Project VMs in ~/.agent-sandbox: create, start, add worktrees, sync"
             }
@@ -169,7 +159,6 @@ impl ToolId {
             Self::KittySession => "Kitty sessions",
             Self::SshConnect => "SSH hosts",
             Self::GitWorktrees => "Git worktrees",
-            Self::AgentTools => "Agent tools",
             Self::SandboxProjects => "Sandbox projects",
             Self::SandboxVms => "Running VMs",
         }
@@ -187,11 +176,6 @@ pub(crate) enum Resource {
     Worktree(Worktree),
     Project(Box<ProjectStatus>),
     Vm(Box<RunnerState>),
-    /// A target, catalog MCP server or skill of the launch directory's repository.
-    Agent(Entry),
-    AgentSkill(crate::agents::SkillStatus),
-    /// Whether that repository's agent files match its choices.
-    AgentSync(bool),
 }
 
 impl Resource {
@@ -205,9 +189,6 @@ impl Resource {
             Self::Worktree(worktree) => worktree_label(worktree),
             Self::Project(status) => status.project.name.clone(),
             Self::Vm(vm) => vm.name.clone(),
-            Self::Agent(entry) => format!("{} {}", entry.group, entry.name),
-            Self::AgentSkill(skill) => format!("skills {}", skill.name),
-            Self::AgentSync(_) => "sync".into(),
         }
     }
 
@@ -223,9 +204,6 @@ impl Resource {
             Self::Worktree(worktree) => ResourceIdentity::Path(worktree.path.clone()),
             Self::Project(status) => ResourceIdentity::Path(status.project.dir.clone()),
             Self::Vm(vm) => ResourceIdentity::Path(vm.runtime_dir.clone()),
-            Self::Agent(_) | Self::AgentSkill(_) | Self::AgentSync(_) => {
-                ResourceIdentity::String(self.label())
-            }
         }
     }
 
@@ -240,10 +218,6 @@ impl Resource {
                 | (ToolId::GitWorktrees, Self::Worktree(_))
                 | (ToolId::SandboxProjects, Self::Project(_))
                 | (ToolId::SandboxVms, Self::Vm(_))
-                | (
-                    ToolId::AgentTools,
-                    Self::Agent(_) | Self::AgentSkill(_) | Self::AgentSync(_)
-                )
         )
     }
 }
@@ -290,11 +264,6 @@ pub(crate) enum Action {
     StopVm(PathBuf),
     /// Remove the runtime directories of stopped VMs whose start directory is gone.
     PruneVms,
-    /// `ct agents sync`, or its preview with `true`.
-    SyncAgents(bool),
-    InspectSkill(crate::agents::SkillStatus),
-    /// Re-sync one skill with replacement, or preview it with `true`.
-    SyncSkill(String, bool),
 }
 
 /// How to tailor a new project's flake.
@@ -347,9 +316,6 @@ impl Action {
             | Self::EnterProjectWorktree(_)
             | Self::TailorProject(..) => Some(ToolId::SandboxProjects),
             Self::StopVm(_) | Self::PruneVms => Some(ToolId::SandboxVms),
-            Self::SyncAgents(_) | Self::InspectSkill(_) | Self::SyncSkill(..) => {
-                Some(ToolId::AgentTools)
-            }
             Self::Aws(_)
             | Self::AzureSubscription(_)
             | Self::AzureAccount(_)
@@ -385,9 +351,6 @@ pub(crate) enum Effect {
     /// Look up what a form needs before it opens; see [`Prepare`].
     Prepare(Prepare),
     Execute(Action),
-    /// Save an agent tools choice (the entry with its new state), then reload
-    /// the list.
-    ChangeAgents(Entry),
     Quit,
 }
 
@@ -1199,9 +1162,6 @@ impl App {
         if let Some(effect) = self.handle_vm_picker_key(key) {
             return effect;
         }
-        if let Some(effect) = self.handle_agent_picker_key(key) {
-            return effect;
-        }
         if let Screen::Picker(picker) = &mut self.screen
             && let Some(effect) = picker_text_key(picker, key)
         {
@@ -1271,20 +1231,6 @@ impl App {
                     (ToolId::SandboxVms, Resource::Vm(vm)) => {
                         Effect::Prepare(Prepare::StopVm(vm.runtime_dir))
                     }
-                    (ToolId::AgentTools, Resource::AgentSync(_)) => {
-                        Effect::Execute(Action::SyncAgents(false))
-                    }
-                    (ToolId::AgentTools, Resource::Agent(entry)) => Effect::ChangeAgents(Entry {
-                        enabled: !entry.enabled,
-                        ..entry
-                    }),
-                    (ToolId::AgentTools, Resource::AgentSkill(skill)) => {
-                        Effect::ChangeAgents(Entry {
-                            group: "skills".into(),
-                            name: skill.name,
-                            enabled: !skill.enabled,
-                        })
-                    }
                     _ => Effect::None,
                 }
             }
@@ -1292,46 +1238,6 @@ impl App {
         }
     }
 
-    fn handle_agent_picker_key(&mut self, key: KeyEvent) -> Option<Effect> {
-        let picker = self
-            .picker()
-            .filter(|picker| picker.tool == ToolId::AgentTools)?;
-        if !key.modifiers.contains(KeyModifiers::CONTROL) {
-            return None;
-        }
-        let skill = match picker.selected_resource() {
-            Some(Resource::AgentSkill(skill)) => Some(skill.clone()),
-            _ => None,
-        };
-        let effect = match (key.code, skill) {
-            (KeyCode::Char('s'), _) => Effect::Execute(Action::SyncAgents(false)),
-            (KeyCode::Char('d'), Some(skill)) => {
-                Effect::Execute(Action::SyncSkill(skill.name, true))
-            }
-            (KeyCode::Char('d'), None) => Effect::Execute(Action::SyncAgents(true)),
-            (KeyCode::Char('v'), Some(skill)) => Effect::Execute(Action::InspectSkill(skill)),
-            (KeyCode::Char('r'), Some(skill)) => {
-                let mut lines = skill.details;
-                lines.push("Re-sync this skill using the current target and skill choices. Differing copies will be overwritten; disabled copies will be removed.".into());
-                self.confirm(ConfirmState::new(
-                    format!("Re-sync skill {}?", skill.name),
-                    lines,
-                    vec![Choice::new(
-                        'y',
-                        "Re-sync",
-                        Action::SyncSkill(skill.name, false),
-                    )],
-                ));
-                Effect::None
-            }
-            (KeyCode::Char('v' | 'r'), None) => Effect::None,
-            _ => return None,
-        };
-        self.loading = None;
-        Some(effect)
-    }
-
-    /// Ctrl shortcuts of the worktree manager. Plain keys filter the list.
     fn handle_worktree_picker_key(&mut self, key: KeyEvent) -> Option<Effect> {
         let picker = self
             .picker()
@@ -2008,7 +1914,6 @@ mod tests {
     use crate::agent::Step;
     use crate::agent::prune::{PruneOptions, Report};
     use crate::agent::vm::ProjectStatus;
-    use crate::agents::Entry;
     use crate::aws::Profile;
     use crate::git::Worktree;
     use crate::kitty::Choice;
@@ -2148,7 +2053,6 @@ mod tests {
         for expected in [
             Category::Azure,
             Category::Git,
-            Category::Agents,
             Category::Sandbox,
             Category::Terminal,
             Category::Aws,
@@ -2603,111 +2507,6 @@ mod tests {
         assert!(matches!(&app.screen, Screen::Result(result) if result.failed));
     }
 
-    fn agent_entry(group: &str, name: &str, enabled: bool) -> Entry {
-        Entry {
-            group: group.into(),
-            name: name.into(),
-            enabled,
-        }
-    }
-
-    #[test]
-    fn agent_tools_toggle_entries() {
-        let mut app = App::new("/repo".into());
-        app.handle_key(key(KeyCode::Char('n')));
-        assert_eq!(app.category, Category::Agents);
-        assert_eq!(Category::Git.tools(), vec![ToolId::GitWorktrees]);
-        assert_eq!(
-            app.handle_key(key(KeyCode::Char('1'))),
-            Effect::Load(ToolId::AgentTools)
-        );
-        app.loaded(
-            ToolId::AgentTools,
-            Ok(vec![
-                Resource::AgentSync(false),
-                Resource::Agent(agent_entry("mcp", "nixos", false)),
-                Resource::Agent(agent_entry("skills", "review", true)),
-            ]),
-        );
-        assert_eq!(
-            app.handle_key(key(KeyCode::Enter)),
-            Effect::Execute(Action::SyncAgents(false))
-        );
-        assert_eq!(
-            app.handle_key(ctrl('d')),
-            Effect::Execute(Action::SyncAgents(true))
-        );
-        assert_eq!(
-            Action::SyncAgents(false).return_tool(),
-            Some(ToolId::AgentTools)
-        );
-        app.handle_key(key(KeyCode::Down));
-        assert_eq!(
-            app.handle_key(key(KeyCode::Enter)),
-            Effect::ChangeAgents(agent_entry("mcp", "nixos", true))
-        );
-        app.handle_key(key(KeyCode::Down));
-        assert_eq!(
-            app.handle_key(key(KeyCode::Enter)),
-            Effect::ChangeAgents(agent_entry("skills", "review", false))
-        );
-        // Plain keys still filter the list.
-        app.handle_key(key(KeyCode::Char('n')));
-        let Screen::Picker(picker) = &app.screen else {
-            panic!("expected the agent tools list");
-        };
-        assert_eq!(picker.query, "n");
-    }
-
-    #[test]
-    fn agent_skill_mismatches_can_be_inspected_previewed_and_resynced() {
-        let mut app = App::new("/repo".into());
-        let skill = crate::agents::SkillStatus {
-            name: "review".into(),
-            enabled: true,
-            differs: true,
-            details: vec!["changed .claude/skills/review/SKILL.md".into()],
-        };
-        app.loaded(
-            ToolId::AgentTools,
-            Ok(vec![Resource::AgentSkill(skill.clone())]),
-        );
-        assert_eq!(
-            app.handle_key(ctrl('v')),
-            Effect::Execute(Action::InspectSkill(skill.clone()))
-        );
-        assert_eq!(
-            app.handle_key(ctrl('d')),
-            Effect::Execute(Action::SyncSkill("review".into(), true))
-        );
-        assert_eq!(app.handle_key(ctrl('r')), Effect::None);
-        let Screen::Confirm(confirm) = &app.screen else {
-            panic!("expected skill confirmation")
-        };
-        assert!(
-            confirm
-                .lines
-                .iter()
-                .any(|line| line.contains("changed .claude"))
-        );
-        // Cancel is the default; an explicit choice re-syncs only this skill.
-        assert_eq!(app.handle_key(key(KeyCode::Enter)), Effect::None);
-        app.handle_key(ctrl('r'));
-        assert_eq!(
-            app.handle_key(key(KeyCode::Char('y'))),
-            Effect::Execute(Action::SyncSkill("review".into(), false))
-        );
-        assert_eq!(
-            Action::SyncSkill("review".into(), false).return_tool(),
-            Some(ToolId::AgentTools)
-        );
-        app.loaded(ToolId::AgentTools, Ok(vec![Resource::AgentSkill(skill)]));
-        assert_eq!(
-            app.handle_key(key(KeyCode::Enter)),
-            Effect::ChangeAgents(agent_entry("skills", "review", false))
-        );
-    }
-
     #[test]
     fn vm_list_stops_and_prunes() {
         let mut app = App::new("/repo".into());
@@ -3053,8 +2852,8 @@ mod tests {
         app.confirm(ConfirmState::new("Remove?", vec![], vec![]));
         screens.push(app.screen.clone());
         app.finished(
-            &Action::SyncAgents(false),
-            "Synced".into(),
+            &Action::Ssh(crate::ssh::Host { name: "dev".into() }),
+            "Connected".into(),
             "Done".into(),
             false,
         );
@@ -3078,25 +2877,6 @@ mod tests {
             assert!(app.show_help);
             assert!(app.home_query.is_empty());
             app.handle_key(key(KeyCode::Esc));
-        }
-    }
-
-    #[test]
-    fn agent_sync_shortcut_works_from_entries_and_an_empty_filter() {
-        let mut app = App::new("/repo".into());
-        app.loaded(
-            ToolId::AgentTools,
-            Ok(vec![Resource::Agent(agent_entry("skills", "review", true))]),
-        );
-        for query in ["", "no matches"] {
-            if let Screen::Picker(picker) = &mut app.screen {
-                picker.query = query.into();
-            }
-            assert_eq!(
-                app.handle_key(ctrl('s')),
-                Effect::Execute(Action::SyncAgents(false))
-            );
-            assert_eq!(app.picker().unwrap().query, query);
         }
     }
 

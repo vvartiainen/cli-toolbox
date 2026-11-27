@@ -1,4 +1,3 @@
-use crate::agents::Entry;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
@@ -20,8 +19,6 @@ const HELP_PICKER: &str = "type to filter · ⏎ select · F5 refresh · F1/? he
 const HELP_WORKTREES: &str = "type to filter · ⏎ open · ^A new · ^D remove · F1/? help · esc back";
 const HELP_PROJECTS: &str =
     "type to filter · ⏎ open · ^A new · ^S/^R/^X sync/restart/stop · F1/? help · esc back";
-const HELP_AGENTS: &str =
-    "⏎ toggle · ^S sync · ^D preview · ^V details · ^R re-sync · F1/? help · esc back";
 const HELP_VMS: &str = "type to filter · ⏎/^X stop · ^D prune · F5 refresh · F1/? help · esc back";
 const HELP_MENU: &str = "key or ⏎ run · ↑↓ move · F1/? help · esc back";
 const HELP_TAILOR: &str = "a agent · e edit · s skip · F1/? help";
@@ -195,20 +192,6 @@ fn help_entries(app: &App) -> Vec<(String, &'static str)> {
                     entry("^S", "sync the highlighted project"),
                     entry("^R", "restart the highlighted project's VM (asks first)"),
                     entry("^X", "stop the highlighted project's VM (asks first)"),
-                ]);
-            } else if picker.tool == ToolId::AgentTools {
-                entries.extend([
-                    entry("⏎", "toggle for this repository; on the sync row, sync"),
-                    entry("^S", "sync agent files"),
-                    entry(
-                        "^D",
-                        "preview the highlighted skill; on other rows, preview all files",
-                    ),
-                    entry("^V", "show the highlighted skill's files and mismatches"),
-                    entry(
-                        "^R",
-                        "re-sync the highlighted skill from the catalog (asks first)",
-                    ),
                 ]);
             } else if picker.tool == ToolId::SandboxVms {
                 entries.extend([
@@ -478,7 +461,6 @@ fn draw_picker(frame: &mut Frame<'_>, app: &App, picker: &PickerState) {
         ToolId::GitWorktrees => HELP_WORKTREES,
         ToolId::SandboxProjects => HELP_PROJECTS,
         ToolId::SandboxVms => HELP_VMS,
-        ToolId::AgentTools => HELP_AGENTS,
         _ => HELP_PICKER,
     };
     let block = panel(
@@ -530,8 +512,6 @@ fn draw_picker(frame: &mut Frame<'_>, app: &App, picker: &PickerState) {
             Resource::Worktree(worktree) => Some(clean_text(&worktree.name).chars().count()),
             Resource::Project(status) => Some(clean_text(&status.project.name).chars().count()),
             Resource::Vm(vm) => Some(clean_text(&vm.name).chars().count()),
-            Resource::Agent(entry) => Some(clean_text(&entry.name).chars().count()),
-            Resource::AgentSkill(skill) => Some(clean_text(&skill.name).chars().count()),
             _ => None,
         })
         .max()
@@ -609,67 +589,8 @@ fn resource_line(resource: &Resource, name_width: usize) -> Line<'static> {
             }
             Line::from(spans)
         }
-        Resource::Agent(entry) => agent_line(entry, name_width),
-        Resource::AgentSkill(skill) => {
-            let mut line = agent_line(
-                &Entry {
-                    group: "skills".into(),
-                    name: skill.name.clone(),
-                    enabled: skill.enabled,
-                },
-                name_width,
-            );
-            line.spans.push(Span::styled(
-                if skill.differs {
-                    "  mismatch · ^V details"
-                } else if !skill.enabled {
-                    ""
-                } else if skill
-                    .details
-                    .iter()
-                    .any(|detail| detail.starts_with("up to date "))
-                {
-                    "  matches catalog"
-                } else {
-                    "  no targets enabled"
-                },
-                Style::new().fg(if skill.differs {
-                    Color::Yellow
-                } else {
-                    Color::DarkGray
-                }),
-            ));
-            line
-        }
-        Resource::AgentSync(synced) => Line::from(vec![
-            Span::raw(" sync     "),
-            if *synced {
-                Span::styled("files are up to date", Style::new().fg(Color::Green))
-            } else {
-                Span::styled(
-                    "pending changes · ^S to sync, ^D to preview",
-                    Style::new().fg(Color::Yellow),
-                )
-            },
-        ]),
         _ => Line::from(format!(" {}", clean_text(&resource.label()))),
     }
-}
-
-/// An agent tools row: group, name and whether the repository uses it.
-fn agent_line(entry: &Entry, name_width: usize) -> Line<'static> {
-    Line::from(vec![
-        Span::raw(format!(
-            " {:<8} {:<name_width$}  ",
-            entry.group,
-            clean_text(&entry.name)
-        )),
-        if entry.enabled {
-            Span::styled("[on] ", Style::new().fg(Color::Green))
-        } else {
-            "[off]".dark_gray()
-        },
-    ])
 }
 
 fn draw_details(frame: &mut Frame<'_>, app: &App, details: &DetailsState) {
@@ -1504,50 +1425,6 @@ mod tests {
         let mut empty = App::new("/tmp/project".into());
         empty.loaded(ToolId::SandboxVms, Ok(Vec::new()));
         assert!(rendered(&empty, 100, super::HEIGHT).contains("No VMs running"));
-    }
-
-    #[test]
-    fn renders_agent_tools_as_toggles() {
-        let mut app = App::new("/tmp/project".into());
-        let choice = |group: &str, name: &str, enabled| {
-            Resource::Agent(crate::agents::Entry {
-                group: group.into(),
-                name: name.into(),
-                enabled,
-            })
-        };
-        app.loaded(
-            ToolId::AgentTools,
-            Ok(vec![
-                Resource::AgentSync(false),
-                choice("mcp", "backlog-work", true),
-                choice("skills", "review", false),
-            ]),
-        );
-        let list = rendered(&app, 120, super::HEIGHT);
-        assert!(list.contains("mcp      backlog-work  [on]"), "{list}");
-        assert!(list.contains("skills   review        [off]"), "{list}");
-        assert!(list.contains("pending changes"), "{list}");
-        assert!(list.contains("^S sync"), "{list}");
-        assert!(list.contains("Agents › Agent tools"), "{list}");
-    }
-
-    #[test]
-    fn renders_skill_mismatches_and_repair_shortcuts() {
-        let mut app = App::new("/tmp/project".into());
-        app.loaded(
-            ToolId::AgentTools,
-            Ok(vec![Resource::AgentSkill(crate::agents::SkillStatus {
-                name: "review".into(),
-                enabled: true,
-                differs: true,
-                details: vec!["changed .claude/skills/review/SKILL.md".into()],
-            })]),
-        );
-        let list = rendered(&app, 150, super::HEIGHT);
-        for expected in ["review", "mismatch", "^V details", "^R re-sync"] {
-            assert!(list.contains(expected), "{list}");
-        }
     }
 
     #[test]

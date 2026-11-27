@@ -4,7 +4,7 @@ use crate::agent::prune;
 use crate::agent::vm::{self, VmOptions};
 use crate::azure::{self, AccountAction, Az, AzCli};
 use crate::sandbox::project::{self, CreateOptions, Project};
-use crate::{Error, agent, agents, aws, git, kitty, ssh};
+use crate::{Error, agent, aws, git, kitty, ssh};
 
 use super::app::{Action, NewProject, Resource, Tailor, ToolId};
 
@@ -98,18 +98,6 @@ impl Context {
                 .into_iter()
                 .map(Resource::AzureAccount)
                 .collect()),
-            ToolId::AgentTools => {
-                let (entries, skills, synced) = agents::overview()?;
-                Ok(std::iter::once(Resource::AgentSync(synced))
-                    .chain(
-                        entries
-                            .into_iter()
-                            .filter(|entry| entry.group != "skills")
-                            .map(Resource::Agent),
-                    )
-                    .chain(skills.into_iter().map(Resource::AgentSkill))
-                    .collect())
-            }
             ToolId::SandboxVms => Ok(vm::running_vms()
                 .into_iter()
                 .map(|vm| Resource::Vm(Box::new(vm)))
@@ -121,11 +109,6 @@ impl Context {
                 load_home(tool, &home)
             }
         }
-    }
-
-    /// Save an agent tools choice in the launch directory's repository.
-    pub fn change_agents(&self, entry: &agents::Entry) -> Result<(), Error> {
-        agents::set_choice(&entry.group, &entry.name, entry.enabled)
     }
 
     pub fn execute(&self, action: &Action) -> Outcome {
@@ -225,38 +208,6 @@ impl Context {
                         })
                     }
                 }
-            }
-            Action::SyncAgents(dry_run) => {
-                let mut out = Vec::new();
-                agents::sync(*dry_run, &mut out)?;
-                let heading = if *dry_run {
-                    "Preview of ct agents sync; nothing was changed."
-                } else {
-                    "Synced agent files."
-                };
-                Ok(Done::body(format!(
-                    "{heading}\n\n{}",
-                    String::from_utf8_lossy(&out)
-                )))
-            }
-            Action::InspectSkill(skill) => Ok(Done::body(format!(
-                "Skill {}: {}\n\n{}\n\nReturn to the list, then Ctrl+D previews this skill's sync and Ctrl+R re-syncs it from the installed catalog.",
-                skill.name,
-                if skill.enabled { "on" } else { "off" },
-                skill.details.join("\n")
-            ))),
-            Action::SyncSkill(name, dry_run) => {
-                let mut out = Vec::new();
-                agents::sync_skill(name, *dry_run, &mut out)?;
-                Ok(Done::body(format!(
-                    "{}\n\n{}",
-                    if *dry_run {
-                        "Skill re-sync preview; nothing was changed."
-                    } else {
-                        "Re-synced skill."
-                    },
-                    String::from_utf8_lossy(&out)
-                )))
             }
             Action::Kitty(path) => {
                 kitty::launch_session(path, stdout, stderr)?;

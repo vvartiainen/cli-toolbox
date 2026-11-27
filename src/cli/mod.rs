@@ -1,5 +1,4 @@
 mod agent;
-mod agents;
 mod aws;
 mod azure;
 mod complete;
@@ -13,7 +12,6 @@ use std::io::Write;
 use clap::{Parser, Subcommand};
 
 use self::agent::AgentCmd;
-use self::agents::AgentsCmd;
 use self::aws::AwsCmd;
 use self::azure::AzureCmd;
 use self::complete::CompletionCmd;
@@ -46,8 +44,6 @@ enum Commands {
     Azure(AzureCmd),
     /// AI agent helpers.
     Agent(AgentCmd),
-    /// Bootstrap and manage the MCP servers and skills of a repository's agents.
-    Agents(AgentsCmd),
     /// Git helpers.
     Git(GitCmd),
     /// Kitty helpers.
@@ -91,7 +87,6 @@ impl Commands {
             Self::Aws(cmd) => cmd.run(stdout, stderr),
             Self::Azure(cmd) => cmd.run(stdout, stderr),
             Self::Agent(cmd) => cmd.run(stdout, stderr),
-            Self::Agents(cmd) => cmd.run(stdout, stderr),
             Self::Git(cmd) => cmd.run(stdout, stderr),
             Self::Kitty(cmd) => cmd.run(stdout, stderr),
             Self::Ssh(cmd) => cmd.run(stdout, stderr),
@@ -138,6 +133,20 @@ mod tests {
         result.unwrap();
         assert!(stdout.contains("Usage: cli-toolbox <command>"), "{stdout}");
         assert!(stderr.is_empty(), "{stderr}");
+    }
+
+    #[test]
+    fn removed_commands_are_rejected_and_omitted_from_completion() {
+        let completion = generate_to_string("bash").unwrap();
+        let command = "agents";
+        let (result, stdout, stderr) = run_args(&[command, "--help"]);
+        assert!(result.is_err());
+        assert!(stdout.is_empty(), "{stdout}");
+        assert!(stderr.contains("unrecognized subcommand"), "{stderr}");
+        assert!(
+            !completion.split_whitespace().any(|word| word == command),
+            "{command} appeared in completion"
+        );
     }
 
     #[test]
