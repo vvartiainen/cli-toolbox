@@ -1,13 +1,9 @@
-mod agent;
 mod aws;
 mod azure;
 mod cli;
 mod error;
 mod exec;
-mod git;
-mod herdr;
 mod kitty;
-mod sandbox;
 mod select;
 mod ssh;
 mod terminal;

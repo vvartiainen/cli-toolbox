@@ -48,55 +48,10 @@ pub fn run_captured(
     status_ok(name, args, &output)
 }
 
-pub fn run_merged(
-    name: &str,
-    args: &[&str],
-    cwd: Option<&Path>,
-    writer: &mut dyn Write,
-) -> Result<(), Error> {
-    let output = output(name, args, cwd)?;
-    writer.write_all(&output.stdout)?;
-    writer.write_all(&output.stderr)?;
-    status_ok(name, args, &output)
-}
-
-pub fn combined_output(name: &str, args: &[&str], cwd: Option<&Path>) -> Result<String, Error> {
-    let output = output(name, args, cwd)?;
-    let combined = [output.stdout.as_slice(), output.stderr.as_slice()].concat();
-    let text = String::from_utf8_lossy(&combined).trim().to_string();
-    if output.status.success() {
-        Ok(text)
-    } else {
-        Err(Error::msg(format!(
-            "{name} {}: {}\n{text}",
-            args.join(" "),
-            output.status
-        )))
-    }
-}
-
 /// Run `name` without a terminal and return its stdout. Stderr is captured
 /// and only shown in the error.
 pub fn captured_stdout(name: &str, args: &[&str]) -> Result<String, Error> {
-    captured_stdout_in(name, args, None, &[])
-}
-
-/// Capture stdout with a working directory and command-local environment.
-/// Stdin is closed; stderr is included on failure, never mixed into stdout.
-pub fn captured_stdout_in(
-    name: &str,
-    args: &[&str],
-    cwd: Option<&Path>,
-    envs: &[(&str, &OsStr)],
-) -> Result<String, Error> {
-    let mut command = Command::new(name);
-    command.args(args).envs(envs.iter().copied());
-    if let Some(cwd) = cwd {
-        command.current_dir(cwd);
-    }
-    let output = command
-        .output()
-        .map_err(|err| command_error(name, args, err))?;
+    let output = output(name, args, None)?;
     status_ok(name, args, &output)?;
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -141,36 +96,6 @@ pub fn run_on_stderr_in(
         Ok(())
     } else {
         Err(Error::msg(format!("{name} {}: {status}", args.join(" "))))
-    }
-}
-
-/// Run `name` in `cwd` with extra environment variables and return its
-/// stdout. Its stderr streams to ours, so progress stays visible.
-pub fn stdout_of_in(
-    name: &str,
-    args: &[&str],
-    cwd: Option<&Path>,
-    envs: &[(&str, &OsStr)],
-) -> Result<String, Error> {
-    let (_, stderr) = stderr_pair()?;
-    let mut cmd = Command::new(name);
-    cmd.args(args)
-        .envs(envs.iter().copied())
-        .stdin(Stdio::inherit())
-        .stdout(Stdio::piped())
-        .stderr(stderr);
-    if let Some(cwd) = cwd {
-        cmd.current_dir(cwd);
-    }
-    let output = cmd.output().map_err(|err| command_error(name, args, err))?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    } else {
-        Err(Error::msg(format!(
-            "{name} {}: {}",
-            args.join(" "),
-            output.status
-        )))
     }
 }
 

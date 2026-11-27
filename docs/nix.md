@@ -45,8 +45,7 @@ This package only installs the `cli-toolbox` binary itself. Runtime tools used b
 - `fzf` (optional; a built-in picker is used if it is missing)
 - `kitty`
 - `aws`
-- `git`
-- `herdr` and `nix` for sandboxed agents
+- `az`
 
 That matches setups where those tools are already provided via Homebrew, Home Manager, or some other package source.
 

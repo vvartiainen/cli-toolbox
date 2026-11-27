@@ -32,7 +32,6 @@
             cargoLock.lockFile = ./Cargo.lock;
 
             nativeBuildInputs = [ pkgs.installShellFiles ];
-            nativeCheckInputs = [ pkgs.git ];
 
             doCheck = true;
 

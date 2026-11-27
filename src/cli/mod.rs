@@ -1,4 +1,3 @@
-mod agent;
 mod aws;
 mod azure;
 mod complete;
@@ -10,7 +9,6 @@ use std::io::Write;
 
 use clap::{Parser, Subcommand};
 
-use self::agent::AgentCmd;
 use self::aws::AwsCmd;
 use self::azure::AzureCmd;
 use self::complete::CompletionCmd;
@@ -40,8 +38,6 @@ enum Commands {
     /// Azure CLI helpers.
     #[command(alias = "az")]
     Azure(AzureCmd),
-    /// AI agent helpers.
-    Agent(AgentCmd),
     /// Kitty helpers.
     Kitty(KittyCmd),
     /// SSH helpers.
@@ -82,7 +78,6 @@ impl Commands {
             Self::Tui(cmd) => cmd.run(stdout, stderr),
             Self::Aws(cmd) => cmd.run(stdout, stderr),
             Self::Azure(cmd) => cmd.run(stdout, stderr),
-            Self::Agent(cmd) => cmd.run(stdout, stderr),
             Self::Kitty(cmd) => cmd.run(stdout, stderr),
             Self::Ssh(cmd) => cmd.run(stdout, stderr),
             Self::Completion(cmd) => cmd.run(stdout, stderr),
@@ -133,7 +128,7 @@ mod tests {
     #[test]
     fn removed_commands_are_rejected_and_omitted_from_completion() {
         let completion = generate_to_string("bash").unwrap();
-        for command in ["agents", "git"] {
+        for command in ["agent", "agents", "git"] {
             let (result, stdout, stderr) = run_args(&[command, "--help"]);
             assert!(result.is_err());
             assert!(stdout.is_empty(), "{stdout}");
@@ -196,127 +191,6 @@ mod tests {
             "{stdout}"
         );
         assert!(stderr.is_empty(), "{stderr}");
-    }
-
-    #[test]
-    fn prints_agent_help() {
-        let (result, stdout, stderr) = run_args(&["agent", "--help"]);
-        result.unwrap();
-        assert!(
-            stdout.contains("Usage: cli-toolbox agent <command>"),
-            "{stdout}"
-        );
-        assert!(stdout.contains("project"), "{stdout}");
-        assert!(!stdout.contains("Manage git worktrees"), "{stdout}");
-        assert!(stderr.is_empty(), "{stderr}");
-    }
-
-    #[test]
-    fn prints_sandbox_project_help() {
-        for command in [
-            "list", "create", "setup", "start", "stop", "restart", "add", "sync", "review", "done",
-            "remove", "prune", "tailor", "update",
-        ] {
-            let (result, stdout, stderr) = run_args(&["agent", "project", command, "--help"]);
-            result.unwrap();
-            let usage = format!("Usage: cli-toolbox agent project {command}");
-            assert!(stdout.contains(&usage), "{stdout}");
-            assert!(stderr.is_empty(), "{stderr}");
-        }
-        let (_, stdout, _) = run_args(&["agent", "project", "--help"]);
-        for text in [
-            "~/.agent-sandbox/projects/",
-            "worktrees.nix",
-            "project done",
-        ] {
-            assert!(stdout.contains(text), "missing {text}: {stdout}");
-        }
-        let (_, stdout, _) = run_args(&["agent", "project", "create", "--help"]);
-        assert!(!stdout.contains("--agent <"), "{stdout}");
-        assert!(stdout.contains("no worktree yet"), "{stdout}");
-        let (_, stdout, _) = run_args(&["agent", "project", "prune", "--help"]);
-        for text in [
-            "--into",
-            "--superseded",
-            "--all",
-            "--force",
-            "--dry-run",
-            "git cherry",
-        ] {
-            assert!(stdout.contains(text), "missing {text}: {stdout}");
-        }
-        let (_, stdout, _) = run_args(&["agent", "project", "remove", "--help"]);
-        assert!(stdout.contains("--keep-branch"), "{stdout}");
-        assert!(
-            run_args(&["agent", "project", "prune", "--dry-run", "--yes"])
-                .0
-                .is_err()
-        );
-        let (_, stdout, _) = run_args(&["agent", "project", "add", "--help"]);
-        assert!(stdout.contains("--name"), "{stdout}");
-        let (_, stdout, _) = run_args(&["agent", "project", "start", "--help"]);
-        for text in ["--agent", "--no-herdr"] {
-            assert!(stdout.contains(text), "missing {text}: {stdout}");
-        }
-    }
-
-    #[test]
-    fn sandbox_project_commands_take_all_running_vms() {
-        for command in ["stop", "restart", "sync"] {
-            let (_, stdout, _) = run_args(&["agent", "project", command, "--help"]);
-            assert!(stdout.contains("--all"), "{command}: {stdout}");
-            let (result, _, _) = run_args(&["agent", "project", command, "demo", "--all"]);
-            let err = result.unwrap_err();
-            assert!(err.to_string().contains("cannot be used"), "{err}");
-        }
-        let (result, _, _) = run_args(&["agent", "project", "sync", "--all", "--worktree", "w"]);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn project_sync_help_explains_bidirectional_review_without_branch_updates() {
-        let (result, stdout, stderr) = run_args(&["agent", "project", "sync", "--help"]);
-        result.unwrap();
-        for text in [
-            "agent-review/<worktree>",
-            "host-review/<source>",
-            "unchanged tips reuse existing ones",
-            "Divergence is a review status",
-        ] {
-            assert!(stdout.contains(text), "missing {text}: {stdout}");
-        }
-        assert!(!stdout.contains("fast-forwards"));
-        assert!(stderr.is_empty());
-    }
-
-    #[test]
-    fn project_review_help_explains_the_one_action_lazygit_workflow() {
-        let (result, stdout, stderr) = run_args(&["agent", "project", "review", "--help"]);
-        result.unwrap();
-        for text in [
-            "--worktree",
-            "lazygit",
-            "commits view",
-            "separate host",
-            "saved snapshots",
-        ] {
-            assert!(stdout.contains(text), "missing {text}: {stdout}");
-        }
-        assert!(stderr.is_empty());
-        let (result, _, _) = run_args(&["agent", "project", "review", "--all"]);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn rejects_unknown_agent_subcommand() {
-        let (result, stdout, stderr) = run_args(&["agent", "wat"]);
-        let err = result.unwrap_err();
-        assert!(err.to_string().contains("subcommand"), "{err}");
-        assert!(
-            stderr.contains("Usage: cli-toolbox agent <command>"),
-            "{stderr}"
-        );
-        assert!(stdout.is_empty(), "{stdout}");
     }
 
     #[test]
@@ -407,7 +281,7 @@ mod tests {
     #[test]
     fn generated_completion_includes_root_commands() {
         let stdout = generate_to_string("bash").unwrap();
-        for command in ["agent", "aws", "azure", "completion", "kitty", "ssh", "tui"] {
+        for command in ["aws", "azure", "completion", "kitty", "ssh", "tui"] {
             assert!(stdout.contains(command), "missing {command}: {stdout}");
         }
     }
@@ -418,23 +292,6 @@ mod tests {
         for shell in ["bash", "zsh", "fish"] {
             assert!(stdout.contains(shell), "missing {shell}: {stdout}");
         }
-    }
-
-    #[test]
-    fn generated_completion_includes_sandbox_subcommands() {
-        let stdout = generate_to_string("bash").unwrap();
-        for command in [
-            "project", "create", "list", "start", "restart", "add", "sync", "done",
-        ] {
-            assert!(stdout.contains(command), "missing {command}: {stdout}");
-        }
-    }
-
-    #[test]
-    fn generated_completion_includes_cleanup_flags() {
-        let stdout = generate_to_string("bash").unwrap();
-        assert!(stdout.contains("--all"), "{stdout}");
-        assert!(stdout.contains("--help"), "{stdout}");
     }
 
     #[test]
