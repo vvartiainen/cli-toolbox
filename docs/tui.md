@@ -4,43 +4,41 @@
 cli-toolbox tui
 ```
 
-Select AWS profiles and Azure subscriptions, manage your Azure login, switch Kitty
-sessions, or connect to SSH hosts.
-
-The launcher opens in a compact panel below your prompt instead of taking over the
-whole screen. It always uses ratatui, whether or not `fzf` is installed. It draws on
-stderr and requires stdin, stdout, and stderr to be terminals. SSH, AWS SSO and Azure
-login temporarily take over the terminal; the launcher resumes when they finish.
+The launcher draws a panel below your prompt on stderr. Stdin and stderr must
+be terminals. Stdout must also be a terminal unless you use `--print-shell`.
 
 ## Keys
 
 Use **AWS** (`a`) for profiles, **Azure** (`z`) for subscriptions and account
-actions, and **Terminal** (`t`) for Kitty sessions and SSH.
+actions, and **Terminal** (`t`) for Kitty sessions and SSH. If no Azure
+subscriptions appear, use **Azure → Account → Log in**, then reopen the
+subscription list.
 
 | Key | Action |
 | --- | --- |
 | `a` / `z` / `t` | Switch to a tab |
-| `[` / `]`, Left/Right, Tab, `h`/`l` | Previous / next tab |
-| `1` / `2` | Run that action directly, e.g. `t` `2` |
-| Up/Down, `j`/`k`, Ctrl-P/Ctrl-N | Move |
-| PageUp/PageDown, Home/End | Page, first, last |
+| `[` / `]` or Left / Right | Previous or next tab |
+| `1` / `2` | Open the numbered action in the current tab |
 | `/` | Search actions across all tabs |
+| Up / Down | Move through the list |
+| Enter | Confirm the selection |
 | F1 / `?` | Show keys for the current screen |
-| `q`, Esc | Exit (Ctrl-C exits at any point) |
+| Esc | Go back or exit from the home screen |
 
-In resource lists (profiles, subscriptions, hosts, sessions), type to filter. Backspace
-edits the query and Ctrl-U clears it. F5 refreshes the list and Esc goes back.
+Type in a picker to filter its entries. Backspace edits the query, Ctrl-U
+clears it, and F5 refreshes the picker.
 
 ## Applying shell environment changes
 
-The launcher shows bash and zsh commands for updating your shell environment.
-With `--print-shell`, selecting an AWS profile or Azure subscription, or logging
-out of Azure, exits the launcher and writes the command to stdout for your shell
-to apply.
+Plain `tui` shows shell commands in the result panel. With `--print-shell`,
+a successful AWS profile selection, Azure subscription selection, or Azure
+logout exits the launcher and writes the command to stdout. Add this function
+to bash or zsh to apply it when you run `ct`.
 
 ```sh
-# ~/.zshrc or ~/.bashrc
-ct() { local cmd; cmd="$(cli-toolbox tui --print-shell)" || return; [ -n "$cmd" ] && eval "$cmd"; }
+ct() {
+  local cmd
+  cmd="$(cli-toolbox tui --print-shell)" || return
+  eval "$cmd"
+}
 ```
-
-Only pass `tui --print-shell` output to `eval`; plain `tui` never prints commands.

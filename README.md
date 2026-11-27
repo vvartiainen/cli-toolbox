@@ -1,53 +1,47 @@
 # cli-toolbox
 
-Small Rust CLI for a few daily workflow helpers.
+Small Rust CLI for AWS profiles, Azure subscriptions, Kitty sessions, and SSH hosts.
 
-Command parsing and help output are handled with [clap](https://github.com/clap-rs/clap). Interactive selection uses [fzf](https://github.com/junegunn/fzf) when it is on PATH, and a built-in [ratatui](https://github.com/ratatui/ratatui) picker otherwise.
+See the [Nix guide](docs/nix.md) to run from a checkout or install the package from another flake.
 
-## Requirements
-
-- Rust
-- `fzf` for interactive selection (optional; a built-in picker is used if it is missing)
-- `kitty` for Kitty-specific commands
-- `aws` for AWS helpers
-- `az` (Azure CLI) for Azure helpers
-- `just` for development
-
-AWS profile, Azure subscription, Kitty session, and SSH host selection run an interactive terminal UI. Those commands need a TTY.
+Run interactive commands from a terminal. Standalone pickers use `fzf` when it is on
+PATH and a built-in picker otherwise. Azure commands need `az`. AWS SSO profiles
+need `aws`. Kitty session switching and SSH need `kitten` or `kitty` on PATH, and
+session switching needs access to a running Kitty instance via remote control.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `tui` | Interactive launcher for AWS, Azure, Kitty, and SSH. See [docs/tui.md](docs/tui.md). |
-| `aws profile` | Pick an AWS profile, log in to AWS SSO if needed, and print the `AWS_PROFILE` export. |
-| `azure login\|logout\|subscription\|status` | Log in to the Azure CLI (`--force` after PIM activation), log out, pick a subscription (`az account set` plus `AZURE_SUBSCRIPTION_ID`/`ARM_*` exports), or show the current session. Alias `az`. |
-| `kitty select-session` | Choose a `*.kitty-session` file from your home directory and switch Kitty to it. |
-| `ssh connect` | Choose an SSH host from your config and connect to it with Kitty's SSH kitten. |
-| `completion` | Print a shell completion script. |
+| `tui` | Open the [interactive launcher](docs/tui.md). |
+| `aws profile` | Pick a profile from `~/.aws/config` or `~/.aws/credentials`, log in to AWS SSO if needed, and print the `AWS_PROFILE` export. |
+| `azure login` | Log in when needed. Use `--force` after activating a PIM role. |
+| `azure logout` | Log out, clear cached accounts, and print a command to unset the subscription variables. |
+| `azure subscription` | Pick a subscription, set it with `az account set`, and print exports for `AZURE_SUBSCRIPTION_ID`, `ARM_SUBSCRIPTION_ID`, and `ARM_TENANT_ID`. |
+| `azure status` | Show the current user, subscription, and token expiry. |
+| `kitty select-session` | Choose a `~/*.kitty-session` file and switch Kitty to it. |
+| `ssh connect` | Choose a host from `~/.ssh/config` and its includes, then connect with Kitty's SSH kitten. |
+| `completion` | Show how to load shell completions or generate a script with `-c`. |
 
-Running `cli-toolbox` without arguments prints help.
+Running `cli-toolbox` without arguments prints help. `az` is an alias for `azure`.
 
-Use `aws profile` via `eval` so the export is applied in your current shell:
+Apply the AWS and Azure environment changes to your current shell in bash or zsh.
 
 ```sh
 eval "$(cli-toolbox aws profile)"
-```
-
-Azure works the same way. Set `AZURE_TENANT_ID` in your shell profile to log in to
-that tenant by default (`--tenant` overrides it); without it, `az login` uses your
-home tenant.
-
-```sh
-export AZURE_TENANT_ID=<tenant-id>
 eval "$(cli-toolbox azure subscription)"
-cli-toolbox azure login --force   # after activating a PIM role
 eval "$(cli-toolbox azure logout)"
 ```
 
+`azure login` and `azure subscription` accept `--tenant` and use
+`AZURE_TENANT_ID` by default. For subscription selection, that tenant applies
+to the initial login when no subscriptions are available.
+
 ## Completions
 
-Generate a completion script for your shell and source it:
+The Nix package includes bash, zsh, and fish completions. For a manual setup,
+`cli-toolbox completion` prints a source command based on `$SHELL`. You can also
+load the script directly.
 
 ```sh
 # bash
@@ -60,40 +54,13 @@ source <(cli-toolbox completion -c zsh)
 cli-toolbox completion -c fish | source
 ```
 
-`cli-toolbox completion` with no arguments prints the command for your current login shell.
-
-If you install `cli-toolbox` from the Nix flake, bash, zsh, and fish completions are installed with the package.
-
 ## Development
 
-Enter the Nix development shell for the Rust toolchain, language server,
-formatter, linter, debugger, and tools for editing the flake:
+Use `nix develop` or install a Rust toolchain with edition 2024 support,
+`rustfmt`, Clippy, and `just`.
 
 ```sh
-nix develop
-```
-
-To test the separately installed Nix-managed Neovim with this project's tools:
-
-```sh
-nix develop --command nvim-nix src/main.rs
-```
-
-The shell supplies `rust-analyzer`, `rustfmt`, Clippy, `lldb-dap`, `nil`,
-`nixfmt`, and `statix`; Neovim itself stays in your user environment. In the
-editor, check `:LspInfo`, `:ConformInfo`, and `:lua print(vim.fn.exepath("rust-analyzer"))`.
-Open a Rust file to test completion and diagnostics, save to test formatting,
-and use `<leader>dr` to select a Rust debug target.
-
-```sh
-just          # list recipes
-just build
+just build    # builds ./bin/cli-toolbox
 just test
-just fmt
-./bin/cli-toolbox <arguments>   # run the built binary
+just fmt      # runs rustfmt and Clippy
 ```
-
-## Documentation
-
-- [docs/tui.md](docs/tui.md): the interactive launcher, its keys and the `--print-shell` hook
-- [docs/nix.md](docs/nix.md): consuming the package from a Nix flake / `nix-darwin`

@@ -34,7 +34,7 @@ The purpose is to extend and help with the functionality of some CLIs I use, for
 - `src/exec.rs`: PATH lookup and process helpers
 - Tests live next to the module they cover
 - `README.md`: overview, command list and development commands
-- `docs/`: detailed user docs (`tui.md`, `nix.md`); ideas and open work are in the Backlog.md backlog, not the repo
+- `docs/`: user guides for the interactive launcher and Nix
 - `justfile`: common local development commands
 - `flake.nix`: Nix packaging for the CLI
 
@@ -44,15 +44,6 @@ The purpose is to extend and help with the functionality of some CLIs I use, for
 2. Add or update top-level CLI commands in `src/cli/`
 3. Put reusable parsing, file access, external tool integration, and business logic in the matching `src/<area>` module
 4. Prefer adding tests beside the module you change, starting with happy path coverage
-
-## Backlog
-
-Ideas and open work are tracked in a Backlog.md backlog through the
-`backlog-cli-toolbox` MCP server.
-
-- Read `backlog://workflow/overview` or call `get_backlog_instructions` first
-- Search for an existing task before creating one
-- Keep the task status and notes current while working
 
 ## Testing safely
 
